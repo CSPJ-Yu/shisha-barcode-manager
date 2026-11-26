@@ -1,12 +1,14 @@
 # セットアップ
 
-1. Google SheetsのURLからスプレッドシートIDを取り、`Code.gs` の `SPREADSHEET_ID` に設定。
-2. GASのプロジェクト設定 > スクリプト プロパティで `API_SHARED_SECRET` に長いランダム文字列を設定。
-3. GASをウェブアプリとしてデプロイ。実行ユーザーは自分、アクセス権は「全員」。この公開エンドポイントは共有シークレットで保護されるが、URLを知る第三者によるリクエストは可能なのでシークレットを漏らさないこと。
-4. GASデプロイURL（`.../exec`）を控える。
-5. Cloudflare Pagesで `pages/` をデプロイ（Git連携ならルートディレクトリを `pages`、ビルドコマンドなし、出力ディレクトリ `.`）。Functionsを有効にするにはGit連携またはWranglerでデプロイする。ダッシュボードのドラッグ&ドロップのみではFunctionsが動作しないことがある。
-6. Pagesプロジェクトの Settings > Variables and Secrets に `GAS_URL`（GAS /exec URL）と `GAS_SHARED_SECRET`（手順2と同じ文字列）を設定。両方Secretとして扱い、再デプロイ。
-7. **必須**：Cloudflare AccessでPagesのホスト名全体を本人のメールアドレスだけに許可する。これをしないと、PagesのAPIを第三者が呼び出してDBを閲覧・変更できる。`*.pages.dev` とカスタムドメインなど全ての公開ホストを保護する。
-8. iPhone Safariで保護されたPages URLを開き、カメラを許可。バーコードを読み取って登録。
+1. 既存の Google Sheets の ID を `Code.gs` の `SPREADSHEET_ID` に設定します。フレーバーDBとバーコードDBは既存のシートを使用します。
+2. GAS のプロジェクト設定でスクリプト プロパティ `API_SHARED_SECRET` に長いランダム文字列を設定します。
+3. GAS をウェブアプリとして公開する際は、実行ユーザーを自分、アクセス権を「全員」に設定し、`/exec` で終わる URL を控えます。GAS は POST API として使います。
+4. Cloudflare Workers にリポジトリルートの `wrangler.jsonc` を使用し、`GAS_URL` と `API_SHARED_SECRET` を Secrets に設定します。後者は GAS の値と揃えます。移行中の既存設定では `GAS_SHARED_SECRET` も利用でき、両方ある場合は `API_SHARED_SECRET` が優先されます。
+5. Cloudflare Access で Worker の公開ホスト全体を本人のメールアドレスだけに許可します。カスタムドメインを使う場合は、保護されていない `workers.dev` やプレビュー URL を無効化します。Worker 側の API にアクセスできる利用者は DB を閲覧・変更できます。
+6. iPhone Safari で保護された Worker の HTTPS URL を開き、カメラを起動して権限を許可します。読み取りと手動検索を確認します。
 
-注: GAS ContentServiceのPOST応答はリダイレクトする。環境によりCloudflare Workers fetchがPOSTリダイレクトで失敗する場合があるため、まず /api/barcodes の list 動作を確認すること。
+## API
+
+`POST /api/barcodes` に JSON を送ります。`action` は `list`、`lookup`、`register`、`systemCheck` のいずれかです。`lookup` と `register` では `barcode` を文字列で指定し、`register` では `flavorId` も指定します。
+
+成功時は `{"ok":true,"data":...}`、失敗時は `{"ok":false,"error":"..."}` です。GAS のレスポンスは ContentService のリダイレクト先から Workers が取得します。画面のリクエストに共有シークレットは不要です。

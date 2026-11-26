@@ -1,101 +1,89 @@
+const actions = new Set(['list', 'lookup', 'register', 'systemCheck']);
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-
-    // API以外はHTMLなどの静的ファイルを配信
-    if (!url.pathname.startsWith('/api/')) {
-      return env.ASSETS.fetch(request);
-    }
-
-    const headers = {
+function json(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store'
-    };
-
-    if (url.pathname !== '/api/barcodes') {
-      return new Response(
-        JSON.stringify({ ok: false, error: 'API not found' }),
-        { status: 404, headers }
-      );
+      'Cache-Control': 'no-store',
+      ...extraHeaders
     }
-
-    if (request.method !== 'POST') {
-      return new Response(
-        JSON.stringify({ ok: false, error: 'POST required' }),
-        { status: 405, headers }
-      );
-    }
-
-    try {
-      if (!env.GAS_URL || !env.GAS_SHARED_SECRET) {
-  throw new Error(
-    'Missing configuration: ' +
-    [
-      !env.GAS_URL ? 'GAS_URL' : null,
-      !env.GAS_SHARED_SECRET ? 'GAS_SHARED_SECRET' : null
-    ].filter(Boolean).join(', ')
-  );
+  });
 }
 
-      const input = await request.json();
+function failure(error, status, headers) {
+  return json({ ok: false, error }, status, headers);
+}
 
-      const actionMap = {
-        list: 'getFlavors',
-        lookup: 'findBarcode',
-        register: 'registerBarcode',
-        systemCheck: 'systemCheck'
-      };
+export async function handleApi(request, env) {
+  if (new URL(request.url).pathname !== '/api/barcodes') {
+    return failure('API が見つかりません', 404);
+  }
+  if (request.method !== 'POST') {
+    return failure('POST を使用してください', 405, { Allow: 'POST' });
+  }
 
-      const action = actionMap[input.action];
+  const input = await request.json().catch(() => null);
+  if (!actions.has(input?.action)) {
+    return failure('有効なアクションを JSON で指定してください', 400);
+  }
 
-      if (!action) {
-        return new Response(
-          JSON.stringify({ ok: false, error: 'Invalid action' }),
-          { status: 400, headers }
-        );
-      }
+  const secret = env.API_SHARED_SECRET || env.GAS_SHARED_SECRET;
+  const target = URL.parse(env.GAS_URL || '');
+  if (!secret || target?.origin !== 'https://script.google.com' ||
+      !/^\/(?:macros|a\/[^/]+\/macros)\/s\/[^/]+\/exec$/.test(target.pathname)) {
+    return failure('GAS_URL と API_SHARED_SECRET の設定を確認してください', 500);
+  }
 
-      const payload = {
-        action,
+  try {
+    let upstream = await fetch(target, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: input.action,
         barcode: input.barcode,
         flavorId: input.flavorId,
-        secret: env.GAS_SHARED_SECRET
-      };
+        secret
+      }),
+      redirect: 'manual'
+    });
 
-      const upstream = await fetch(env.GAS_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8'
-        },
-        body: JSON.stringify(payload),
-        redirect: 'follow'
-      });
-
-      if (!upstream.ok) {
-        throw new Error('GAS HTTP ' + upstream.status);
+    // ContentService provides the POST result at a separate, one-time URL.
+    if ([301, 302, 303].includes(upstream.status)) {
+      const location = URL.parse(upstream.headers.get('Location') || '', target);
+      if (location?.origin !== 'https://script.googleusercontent.com' ||
+          location.pathname !== '/macros/echo') {
+        return failure('GAS のウェブアプリの公開設定と実行 URL を確認してください', 502);
       }
-
-      const result = await upstream.json();
-
-      return new Response(
-        JSON.stringify(result),
-        {
-          status: result.ok ? 200 : 400,
-          headers
-        }
-      );
-
-    } catch (error) {
-      console.error('API error:', error);
-
-      return new Response(
-        JSON.stringify({
-          ok: false,
-          error: String(error?.message || error)
-        }),
-        { status: 500, headers }
-      );
+      upstream = await fetch(location, { method: 'GET', redirect: 'manual' });
     }
+
+    if (!upstream.ok) {
+      return failure('GAS との通信に失敗しました (HTTP ' + upstream.status + ')', 502);
+    }
+
+    const result = await upstream.json().catch(() => null);
+    if (result?.ok === true && Object.hasOwn(result, 'data')) {
+      return json({ ok: true, data: result.data });
+    }
+    if (result?.ok === false && typeof result.error === 'string' && result.error) {
+      if (result.error === 'Unauthorized') {
+        return failure('Workers と GAS の API_SHARED_SECRET が一致しているか確認してください', 502);
+      }
+      return failure(result.error, 400);
+    }
+    return failure('GAS が有効な JSON を返しませんでした。実行 URL と公開設定を確認してください', 502);
+  } catch {
+    return failure('GAS との通信に失敗しました', 502);
+  }
+}
+
+export default {
+  fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      return handleApi(request, env);
+    }
+    return env.ASSETS.fetch(request);
   }
 };

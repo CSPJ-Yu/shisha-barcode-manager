@@ -5,13 +5,26 @@ const SECRET_PROPERTY = 'API_SHARED_SECRET';
 
 function doPost(e) {
   try {
-    const request = JSON.parse(e.postData.contents || '{}');
+    let request;
+    try {
+      request = JSON.parse(e && e.postData && e.postData.contents || '');
+    } catch (err) {
+      return json_({ok:false, error:'有効な JSON を指定してください'});
+    }
+    if (!request || typeof request !== 'object' || Array.isArray(request)) {
+      return json_({ok:false, error:'JSON オブジェクトを指定してください'});
+    }
     const expected = PropertiesService.getScriptProperties().getProperty(SECRET_PROPERTY);
     if (!expected || request.secret !== expected) throw new Error('Unauthorized');
     let result;
     if (request.action === 'list') result = listFlavors_();
     else if (request.action === 'lookup') result = lookup_(request.barcode);
     else if (request.action === 'register') result = register_(request.barcode, request.flavorId);
+    else if (request.action === 'systemCheck') {
+      listFlavors_();
+      sheet_(BARCODE_SHEET);
+      result = {status:'ready'};
+    }
     else throw new Error('Unknown action');
     return json_({ok:true, data:result});
   } catch (err) {
@@ -53,6 +66,7 @@ function register_(barcode, flavorId) {
     const next = sh.getLastRow()+1;
     sh.getRange(next,1).setNumberFormat('@');
     sh.getRange(next,1,1,3).setValues([[b,id,new Date()]]);
+    SpreadsheetApp.flush();
     return {barcode:b, flavor};
   } finally { lock.releaseLock(); }
 }
