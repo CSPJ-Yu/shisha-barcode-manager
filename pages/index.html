@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shisha Barcode Manager</title>
 
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <style>
 * {
@@ -30,6 +30,16 @@ section {
   border-radius: 14px;
   padding: 16px;
   margin: 14px 0;
+}
+
+h1 {
+  font-size: 24px;
+  margin: 4px 0 16px;
+}
+
+h2 {
+  font-size: 18px;
+  margin: 0 0 12px;
 }
 
 button, input, select {
@@ -78,6 +88,22 @@ button:disabled {
   white-space: pre-wrap;
 }
 
+#scanResult dt {
+  color: #555;
+  font-size: 14px;
+}
+
+#scanResult dd {
+  font-weight: 600;
+  margin: 4px 0 12px;
+}
+
+#scanNumber {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .hint {
   font-size: 13px;
   color: #666;
@@ -92,7 +118,7 @@ button:disabled {
 <h1>Shisha Barcode Manager</h1>
 
 <section>
-  <h3>バーコード読み取り</h3>
+  <h2>バーコード読み取り</h2>
 
   <div id="reader"></div>
 
@@ -105,22 +131,35 @@ button:disabled {
   </p>
 </section>
 
+<section id="scanResult" class="hidden">
+  <h2>読み取り結果</h2>
+  <dl>
+    <dt>バーコード番号</dt>
+    <dd id="scanNumber"></dd>
+    <dt>規格</dt>
+    <dd id="scanFormat"></dd>
+  </dl>
+  <button id="next" type="button">再読み取り</button>
+</section>
+
+<p id="status" role="status">カメラを起動するか、番号を手動で入力してください。</p>
+
 <section>
-  <h3>手動入力</h3>
-
-  <label for="manual">バーコード番号</label>
-  <input
-    id="manual"
-    inputmode="numeric"
-    autocomplete="off"
-    placeholder="バーコード8〜14桁"
-  >
-
-  <button id="manualGo">番号を検索</button>
+  <h2>手動入力</h2>
+  <form id="manualEntry">
+    <label for="manual">バーコード番号</label>
+    <input
+      id="manual"
+      inputmode="numeric"
+      autocomplete="off"
+      placeholder="8〜14桁"
+    >
+    <button id="manualGo" type="submit">番号を表示</button>
+  </form>
 </section>
 
 <section id="form" class="hidden">
-  <h3>未登録バーコード</h3>
+  <h2>未登録バーコード</h2>
   <p id="barcode"></p>
 
   <label for="maker">メーカー</label>
@@ -138,12 +177,9 @@ button:disabled {
 </section>
 
 <section id="result" class="hidden">
-  <h3 id="resultTitle"></h3>
+  <h2 id="resultTitle"></h2>
   <p id="resultText"></p>
-  <button id="next">次を読み取る</button>
 </section>
-
-<p id="status" role="status">読み込み中...</p>
 
 </main>
 
@@ -151,6 +187,14 @@ button:disabled {
 "use strict";
 
 const $ = id => document.getElementById(id);
+const DATABASE_ENABLED = false;
+const BARCODE_FORMATS = {
+  EAN_13: "EAN-13",
+  EAN_8: "EAN-8",
+  UPC_A: "UPC-A",
+  UPC_E: "UPC-E"
+};
+const BARCODE_NUMBER = /^\d{8,14}$/;
 
 let scanner = null;
 let flavors = [];
@@ -169,6 +213,8 @@ function errorText(error) {
 }
 
 async function api(action, other = {}) {
+  if (!DATABASE_ENABLED) throw new Error("DB 連携は停止中です");
+
   const response = await fetch("/api/barcodes", {
     method: "POST",
     headers: {
@@ -241,20 +287,80 @@ async function init() {
 }
 
 function cameraButtons() {
-  $("start").classList.toggle("hidden", Boolean(scanner?.isScanning));
-  $("stop").classList.toggle("hidden", !scanner?.isScanning);
-  $("start").disabled = cameraBusy || busy;
-  $("stop").disabled = cameraBusy || busy;
-  $("manualGo").disabled = cameraBusy || busy;
+  const locked = cameraBusy || busy;
+  const hasResult = !$("scanResult").classList.contains("hidden");
+  $("start").classList.toggle("hidden", Boolean(scanner) || hasResult);
+  $("stop").classList.toggle("hidden", !scanner);
+  $("start").disabled = locked;
+  $("stop").disabled = locked;
+  $("next").disabled = locked || Boolean(scanner);
+  $("manualGo").disabled = locked;
 }
 
 async function releaseCamera() {
   if (!scanner) return;
-  if (scanner.isScanning) await scanner.stop();
 
   const instance = scanner;
-  scanner = null;
-  instance.clear();
+  const reader = $("reader");
+  const video = reader.querySelector("video");
+  try {
+    if (instance.isScanning) {
+      await instance.stop();
+      instance.clear();
+    }
+  } finally {
+    // The library can attach the stream before its scanner is ready to stop.
+    if (video?.srcObject) {
+      for (const track of video.srcObject.getTracks()) track.stop();
+      video.srcObject = null;
+    }
+    reader.replaceChildren();
+    scanner = null;
+  }
+}
+
+function waitForVideo(instance) {
+  if (instance.isScanning) return Promise.resolve();
+  const video = $("reader").querySelector("video");
+  if (!video) return Promise.reject(new Error("カメラ映像を取得できませんでした"));
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(videoFailed, 8000);
+
+    function videoReady() {
+      cleanUp();
+      resolve();
+    }
+
+    function videoFailed() {
+      cleanUp();
+      reject(new Error("カメラ映像を再生できませんでした。Safari でページを開き直してください"));
+    }
+
+    function cleanUp() {
+      clearTimeout(timer);
+      video.removeEventListener("playing", videoReady);
+      video.removeEventListener("error", videoFailed);
+    }
+
+    video.addEventListener("playing", videoReady);
+    video.addEventListener("error", videoFailed);
+  });
+}
+
+function cameraErrorText(error) {
+  const detail = errorText(error);
+  const reason = (error?.name || "") + " " + detail;
+  if (/NotAllowedError|SecurityError|Permission denied/i.test(reason)) {
+    return "Safari のサイト設定でカメラへのアクセスを許可してください";
+  }
+  if (/NotFoundError|OverconstrainedError/i.test(reason)) {
+    return "利用可能なカメラが見つかりません";
+  }
+  if (/NotReadableError|AbortError/i.test(reason)) {
+    return "カメラを使用中のアプリやタブを閉じて、もう一度お試しください";
+  }
+  return detail;
 }
 
 async function stop() {
@@ -276,6 +382,7 @@ async function stop() {
 async function start() {
   if (scanner || busy || cameraBusy) return;
 
+  let firstRead;
   cameraBusy = true;
   cameraButtons();
   try {
@@ -299,24 +406,33 @@ async function start() {
       {
         fps: 15,
         qrbox: (width, height) => ({
-          width: Math.min(Math.floor(width), Math.max(50, Math.floor(width * 0.9))),
-          height: Math.min(Math.floor(height), Math.max(50, Math.floor(height * 0.45)))
+          width: Math.max(50, Math.floor(width * 0.9)),
+          height: Math.max(50, Math.floor(height * 0.45))
         })
       },
-      async decodedText => {
-        if (scanner !== instance || !/^\d{8,14}$/.test(decodedText)) return;
-        await searchBarcode(decodedText);
-      },
-      () => {}
+      (decodedText, decodedResult) => {
+        if (scanner !== instance || !BARCODE_NUMBER.test(decodedText)) return;
+
+        const format = decodedResult?.result?.format?.formatName;
+        const label = BARCODE_FORMATS[format] || "未判定";
+        if (cameraBusy) {
+          firstRead ??= [decodedText, label];
+          return;
+        }
+        return acceptBarcode(decodedText, label);
+      }
     );
 
+    if (document.visibilityState !== "hidden") await waitForVideo(instance);
     if (document.visibilityState === "hidden") {
       await releaseCamera();
       return;
     }
 
+    $("scanResult").classList.add("hidden");
     $("form").classList.add("hidden");
     $("result").classList.add("hidden");
+    $("manual").value = "";
     status("スキャン中：バーコードを枠内に映してください");
   } catch (error) {
     try {
@@ -324,28 +440,41 @@ async function start() {
     } catch (cleanupError) {
       console.warn("Camera cleanup error:", cleanupError);
     }
-    status("カメラ起動エラー：" + errorText(error));
+    status("カメラ起動エラー：" + cameraErrorText(error));
+    return;
   } finally {
     cameraBusy = false;
     cameraButtons();
   }
+
+  if (firstRead) await acceptBarcode(...firstRead);
 }
 
-async function searchBarcode(value) {
+async function acceptBarcode(value, format) {
   if (busy || cameraBusy) return;
+
+  const barcode = value.trim();
+  if (!BARCODE_NUMBER.test(barcode)) {
+    status("8〜14桁の数字バーコードを入力してください");
+    return;
+  }
 
   busy = true;
   cameraButtons();
-  filter();
   try {
     await releaseCamera();
-    await lookup(value);
+
+    $("scanNumber").textContent = barcode;
+    $("scanFormat").textContent = format;
+    $("scanResult").classList.remove("hidden");
+    status("バーコード番号を表示しました");
+    if (DATABASE_ENABLED) await lookup(barcode);
   } catch (error) {
     status("カメラ停止エラー：" + errorText(error));
   } finally {
     busy = false;
     cameraButtons();
-    filter();
+    if (DATABASE_ENABLED) filter();
   }
 }
 
@@ -353,14 +482,7 @@ window.addEventListener("pagehide", () => {
   if (scanner) void stop();
 });
 
-async function lookup(value) {
-  const barcode = String(value).trim();
-
-  if (!/^\d{8,14}$/.test(barcode)) {
-    status("8〜14桁の数字バーコードを入力してください");
-    return;
-  }
-
+async function lookup(barcode) {
   current = barcode;
   try {
     $("form").classList.add("hidden");
@@ -419,9 +541,13 @@ $("stop").onclick = stop;
 $("maker").onchange = filter;
 $("search").oninput = filter;
 
-$("manualGo").onclick = () => searchBarcode($("manual").value);
+$("manualEntry").onsubmit = event => {
+  event.preventDefault();
+  return acceptBarcode($("manual").value, "未判定（手動入力）");
+};
 
 $("save").onclick = async () => {
+  if (!DATABASE_ENABLED) return;
   const flavorId = $("flavor").value;
 
   if (!flavorId || busy || cameraBusy || scanner) return;
@@ -453,14 +579,9 @@ $("save").onclick = async () => {
   }
 };
 
-$("next").onclick = async () => {
-  if (busy || cameraBusy) return;
-  $("manual").value = "";
+$("next").onclick = start;
 
-  await start();
-};
-
-init();
+if (DATABASE_ENABLED) void init();
 </script>
 </body>
 </html>

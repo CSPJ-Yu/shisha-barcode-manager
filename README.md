@@ -1,4 +1,14 @@
-# セットアップ
+# バーコード読み取りの動作確認
+
+1. iPhone Safari で画面の HTTPS URL を開き、「カメラを起動」を押してカメラへのアクセスを許可します。
+2. EAN-13、EAN-8、UPC-A、UPC-E を枠内に映し、読み取り後にカメラが停止して番号と規格が表示されることを確認します。
+3. 「再読み取り」を押して、別のバーコードを読み取ります。「手動入力」では 8〜14 桁の番号を表示でき、規格は「未判定（手動入力）」と表示されます。
+
+読み取りの確認には GAS や Google Sheets の設定は不要です。html5-qrcode 2.3.8 は CDN から読み込みます。
+
+## DB 連携を再開する場合
+
+次の設定を行い、`pages/index.html` の `DATABASE_ENABLED` を `true`、`wrangler.jsonc` の同名の変数を文字列の `"true"` に切り替えます。
 
 1. 既存の Google Sheets の ID を `Code.gs` の `SPREADSHEET_ID` に設定します。フレーバーDBとバーコードDBは既存のシートを使用します。
 2. GAS のプロジェクト設定でスクリプト プロパティ `API_SHARED_SECRET` に長いランダム文字列を設定します。

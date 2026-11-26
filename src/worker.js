@@ -22,6 +22,9 @@ export async function handleApi(request, env) {
   if (request.method !== 'POST') {
     return failure('POST を使用してください', 405, { Allow: 'POST' });
   }
+  if (env.DATABASE_ENABLED !== 'true') {
+    return failure('DB 連携は停止中です', 503);
+  }
 
   const input = await request.json().catch(() => null);
   if (!actions.has(input?.action)) {
