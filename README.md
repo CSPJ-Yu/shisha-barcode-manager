@@ -1,10 +1,17 @@
 # バーコード読み取りの動作確認
 
+カメラ読み取りには **Scandit Web SDK 8.7.2** と Barcode Capture を利用できる Web 用ライセンスキーが必要です。
+
+1. [Scandit のアカウント](https://ssl.scandit.com/dashboard)で Web SDK のキーを取得します。ドメイン制限付きのキーでは、試す Worker のホスト名を許可してください。
+2. Cloudflare Workers の Settings → Variables and Secrets で `SCANDIT_LICENSE_KEY` にそのキーを設定します。ローカルの Wrangler では `.dev.vars` で同じ変数を設定できます。Web SDK がブラウザで使用するキーのため、カメラ起動時に同一オリジンの `GET /api/scandit-license` からブラウザへ渡します。
+
+## iPhone での確認
+
 1. iPhone Safari で画面の HTTPS URL を開き、「カメラを起動」を押してカメラへのアクセスを許可します。
-2. EAN-13、EAN-8、UPC-A、UPC-E を枠内に映し、読み取り後にカメラが停止して番号と規格が表示されることを確認します。
+2. EAN-13、EAN-8、UPC-A、UPC-E を横向きにし、左右の白い余白も含めて画面中央の線に合わせます。読み取り後にカメラが停止し、番号と規格が表示されます。
 3. 「再読み取り」を押して、別のバーコードを読み取ります。「手動入力」では 8〜14 桁の番号を表示でき、規格は「未判定（手動入力）」と表示されます。
 
-読み取りの確認には GAS や Google Sheets の設定は不要です。html5-qrcode 2.3.8 は CDN から読み込みます。
+SDK と WebAssembly は jsDelivr から読み込みます。読み取りの確認には GAS や Google Sheets の設定は不要です。ライセンス未設定でも手動入力を利用できます。
 
 ## DB 連携を再開する場合
 

@@ -16,7 +16,18 @@ function failure(error, status, headers) {
 }
 
 export async function handleApi(request, env) {
-  if (new URL(request.url).pathname !== '/api/barcodes') {
+  const { pathname } = new URL(request.url);
+  if (pathname === '/api/scandit-license') {
+    if (request.method !== 'GET') {
+      return failure('GET を使用してください', 405, { Allow: 'GET' });
+    }
+    // This Web SDK license must be delivered to the browser.
+    const licenseKey = env.SCANDIT_LICENSE_KEY?.trim();
+    return licenseKey
+      ? json({ ok: true, data: { licenseKey } })
+      : failure('Scandit の Web SDK ライセンスキーが設定されていません', 503);
+  }
+  if (pathname !== '/api/barcodes') {
     return failure('API が見つかりません', 404);
   }
   if (request.method !== 'POST') {
