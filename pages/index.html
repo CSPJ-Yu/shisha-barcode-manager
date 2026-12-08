@@ -2,561 +2,202 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shisha Barcode Manager</title>
-
-<script type="importmap">
-{
-  "imports": {
-    "@scandit/web-datacapture-core": "https://cdn.jsdelivr.net/npm/@scandit/web-datacapture-core@8.7.2/build/js/index.js",
-    "@scandit/web-datacapture-core/": "https://cdn.jsdelivr.net/npm/@scandit/web-datacapture-core@8.7.2/",
-    "@scandit/web-datacapture-barcode": "https://cdn.jsdelivr.net/npm/@scandit/web-datacapture-barcode@8.7.2/build/js/index.js",
-    "@scandit/web-datacapture-barcode/": "https://cdn.jsdelivr.net/npm/@scandit/web-datacapture-barcode@8.7.2/"
-  }
-}
-</script>
-
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="フレーバー在庫">
+<title>OakBar フレーバー在庫</title>
 <style>
-* {
-  box-sizing: border-box;
+/* Layout: classic ledger. Plain header, scan line, tabs, then a ruled table: name | stock | 使用 | 入荷. Quantity is typed in a small sheet after pressing a button. */
+:root{
+  --bg:#ffffff; --fg:#1a1a1a; --muted:#6b6b6b; --line:#d6d6d6; --head:#f3f3f3;
+  --btn:#ffffff; --btn-line:#8c8c8c; --low:#9a6a00; --zero:#c0281f; --focus:#1f5fbf;
+  --f-body:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif;
 }
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-  background: #f4f5f7;
-  color: #202124;
-  margin: 0;
-  padding: 16px;
-}
-
-main {
-  max-width: 560px;
-  margin: auto;
-}
-
-section {
-  background: white;
-  border-radius: 14px;
-  padding: 16px;
-  margin: 14px 0;
-}
-
-h1 {
-  font-size: 24px;
-  margin: 4px 0 16px;
-}
-
-h2 {
-  font-size: 18px;
-  margin: 0 0 12px;
-}
-
-button, input, select {
-  width: 100%;
-  font-size: 16px;
-  padding: 13px;
-  margin: 6px 0;
-  border-radius: 9px;
-  border: 1px solid #ccc;
-}
-
-button {
-  background: #222;
-  color: white;
-  border: 0;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: .5;
-}
-
-.hidden {
-  display: none !important;
-}
-
-#reader {
-  position: relative;
-  width: 100%;
-  height: clamp(220px, 66vw, 360px);
-  overflow: hidden;
-  border-radius: 10px;
-  background: #222;
-}
-
-#reader.scanning::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 4%;
-  left: 4%;
-  height: 2px;
-  background: #f06b5d;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
-  pointer-events: none;
-}
-
-#status {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: #e7edf9;
-  padding: 12px;
-  border-radius: 10px;
-}
-
-#resultText {
-  white-space: pre-wrap;
-}
-
-#scanResult dt {
-  color: #555;
-  font-size: 14px;
-}
-
-#scanResult dd {
-  font-weight: 600;
-  margin: 4px 0 12px;
-}
-
-#scanNumber {
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.hint {
-  font-size: 13px;
-  color: #666;
-  line-height: 1.6;
-}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#161616; --fg:#ececec; --muted:#a0a0a0; --line:#363636; --head:#222222;
+  --btn:#1e1e1e; --btn-line:#6a6a6a; --low:#e6b84a; --zero:#ff7b70; --focus:#7aa7ff; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#161616; --fg:#ececec; --muted:#a0a0a0; --line:#363636; --head:#222222;
+  --btn:#1e1e1e; --btn-line:#6a6a6a; --low:#e6b84a; --zero:#ff7b70; --focus:#7aa7ff; color-scheme:dark}
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.app{max-width:680px;margin:0 auto;padding-block:12px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:18px;font-weight:700}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;border-bottom:2px solid var(--fg);padding-bottom:6px}
+.status{font-size:12px;color:var(--muted)}
+.status.bad{color:var(--zero)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+input[type=text],input[type=number],input[type=search],select,textarea{background:var(--bg);border:1px solid var(--btn-line);border-radius:2px;padding:7px 8px;font-size:16px}
+textarea{width:100%;min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.btn{background:var(--btn);border:1px solid var(--btn-line);border-radius:2px;padding:7px 12px;white-space:nowrap}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.strong{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:700}
+.line{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.line input{flex:1 1 160px;min-width:0}
+.msg{margin:0;font-size:13px;color:var(--muted);min-height:1.2em}
+.msg.bad{color:var(--zero)}
+.note{margin:0;font-size:13px;color:var(--muted)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;background:none;border:none;border-bottom:2px solid transparent;padding:8px 2px;color:var(--muted);margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--fg);font-weight:700;border-bottom-color:var(--fg)}
+.panel{display:flex;flex-direction:column;gap:10px}
+.kinds{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.kinds button{background:none;border:none;padding:2px 0;color:var(--muted);text-decoration:none}
+.kinds button[aria-pressed=true]{color:var(--fg);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.summary{font-size:13px;color:var(--muted)}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{background:var(--head);font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+.tbl td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:middle}
+.tbl .num{text-align:right;width:3.2em;font-weight:700;font-variant-numeric:tabular-nums;font-size:17px}
+.tbl .act{width:1%;white-space:nowrap;text-align:right}
+.tbl .act .btn{padding:6px 10px;font-size:14px}
+.tbl .act .btn + .btn{margin-left:4px}
+.num.low{color:var(--low)} .num.zero{color:var(--zero)}
+.nm{background:none;border:none;padding:0;text-align:left;width:100%}
+.nm .b{display:block;font-size:11px;color:var(--muted)}
+.nm .n{display:block;overflow-wrap:anywhere}
+.tbl tr.hit td{background:var(--head)}
+.empty{padding:16px 6px;color:var(--muted);text-align:center}
+.box{border:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px}
+.box h2{margin:0;font-size:15px}
+.box label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.log{font-size:14px}
+.log .d{font-weight:700;text-align:right;width:3em;font-variant-numeric:tabular-nums}
+.log .tm{color:var(--muted);font-size:12px;white-space:nowrap;text-align:right}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30}
+.sheet{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 16px);width:min(420px,calc(100% - 32px));background:var(--bg);border:1px solid var(--btn-line);padding:14px;z-index:31;display:flex;flex-direction:column;gap:10px}
+.sheet h2{margin:0;font-size:16px}
+.sheet .sub{font-size:13px;color:var(--muted)}
+.sheet input[type=number]{font-size:24px;width:100%;text-align:right;font-variant-numeric:tabular-nums}
+.sheet .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sheet .row2 .btn{padding:10px}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;font-size:14px;z-index:40;max-width:calc(100% - 32px)}
 </style>
 </head>
-
 <body>
-<main>
 
-<h1>Shisha Barcode Manager</h1>
-
-<section>
-  <h2>バーコード読み取り</h2>
-
-  <div id="reader" class="hidden"></div>
-
-  <button id="start">カメラを起動</button>
-  <button id="stop" class="hidden">カメラを停止</button>
-
-  <p class="hint">
-    バーコードを横向きにし、左右の白い余白も含めて画面中央の線に合わせてください。
-    ぼやける場合は、線がはっきり映るまで少し離してください。
-  </p>
-</section>
-
-<section id="scanResult" class="hidden">
-  <h2>読み取り結果</h2>
-  <dl>
-    <dt>バーコード番号</dt>
-    <dd id="scanNumber"></dd>
-    <dt>規格</dt>
-    <dd id="scanFormat"></dd>
-  </dl>
-  <button id="next" type="button">再読み取り</button>
-</section>
-
-<p id="status" role="status">カメラを起動するか、番号を手動で入力してください。</p>
-
-<section>
-  <h2>手動入力</h2>
-  <form id="manualEntry">
-    <label for="manual">バーコード番号</label>
-    <input
-      id="manual"
-      inputmode="numeric"
-      autocomplete="off"
-      placeholder="8〜14桁"
-    >
-    <button id="manualGo" type="submit">番号を表示</button>
-  </form>
-</section>
-
-<section id="form" class="hidden">
-  <h2>未登録バーコード</h2>
-  <p id="barcode"></p>
-
-  <label for="maker">メーカー</label>
-  <select id="maker">
-    <option value="">すべて</option>
-  </select>
-
-  <label for="search">フレーバー検索</label>
-  <input id="search" placeholder="名前を入力">
-
-  <label for="flavor">フレーバー</label>
-  <select id="flavor"></select>
-
-  <button id="save">紐づけ登録</button>
-</section>
-
-<section id="result" class="hidden">
-  <h2 id="resultTitle"></h2>
-  <p id="resultText"></p>
-</section>
-
-</main>
-
-<script>
-"use strict";
-
-const $ = id => document.getElementById(id);
-const DATABASE_ENABLED = false;
-const BARCODE_NUMBER = /^\d{8,14}$/;
-
-let scanner = null;
-let cameraActive = false;
-let pendingScan;
-let flavors = [];
-let current = "";
-let busy = false;
-let cameraBusy = false;
-
-function status(message) {
-  $("status").textContent = message;
-}
-
-function errorText(error) {
-  return typeof error === "string"
-    ? error
-    : (error?.message || String(error));
-}
-
-async function api(action, other = {}) {
-  if (!DATABASE_ENABLED) throw new Error("DB 連携は停止中です");
-
-  const response = await fetch("/api/barcodes", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      action,
-      ...other
-    })
-  });
-
-  const result = await response.json().catch(() => null);
-  if (!result || typeof result.ok !== "boolean") {
-    throw new Error("API が有効な JSON を返しませんでした (HTTP " + response.status + ")。接続先やログイン状態を確認してください");
-  }
-
-  if (!response.ok || !result.ok || !Object.hasOwn(result, "data")) {
-    throw new Error(result.error || "API error");
-  }
-
-  return result.data;
-}
-
-function filter() {
-  const maker = $("maker").value;
-  const query = $("search").value.trim().toLowerCase();
-
-  const items = flavors.filter(f =>
-    (!maker || f.maker === maker) &&
-    String(f.flavor).toLowerCase().includes(query)
-  );
-
-  const options = items.map(f => {
-    const option = document.createElement("option");
-    option.value = f.id;
-    option.textContent = f.maker + " / " + f.flavor;
-    return option;
-  });
-
-  $("flavor").replaceChildren(...options);
-  $("save").disabled = !items.length || busy;
-}
-
-async function init() {
-  try {
-    flavors = await api("list");
-
-    const makers = [
-      ...new Set(flavors.map(f => f.maker))
-    ].sort();
-
-    for (const maker of makers) {
-      const option = document.createElement("option");
-      option.value = maker;
-      option.textContent = maker;
-      $("maker").append(option);
-    }
-
-    filter();
-
-    status(
-      "準備完了：" +
-      flavors.length +
-      "種類のフレーバーを取得"
-    );
-
-  } catch (error) {
-    status("初期化エラー：" + errorText(error));
-  }
-}
-
-function cameraButtons() {
-  const locked = cameraBusy || busy;
-  const hasResult = !$("scanResult").classList.contains("hidden");
-  $("reader").classList.toggle("hidden", !cameraActive);
-  $("reader").classList.toggle("scanning", cameraActive && !cameraBusy);
-  $("start").classList.toggle("hidden", cameraActive || hasResult);
-  $("stop").classList.toggle("hidden", !cameraActive);
-  $("start").disabled = locked;
-  $("stop").disabled = locked;
-  $("next").disabled = locked || cameraActive;
-  $("manualGo").disabled = locked;
-}
-
-async function releaseCamera() {
-  if (!cameraActive) return;
-  await scanner.stop();
-  cameraActive = false;
-}
-
-async function loadScanner() {
-  const response = await fetch("/api/scandit-license");
-  const result = await response.json().catch(() => null);
-  const key = result?.data?.licenseKey;
-  if (!response.ok || !result?.ok || typeof key !== "string" || !key) {
-    throw new Error(result?.error || "Scandit のライセンス設定を読み込めません");
-  }
-
-  const { createScanner } = await import("./scandit.js").catch(() => {
-    throw new Error("Scandit Web SDK を読み込めません。通信状態とブラウザを確認してください");
-  });
-  return createScanner(
-    $("reader"),
-    key,
-    (barcode, format) => {
-      if (!cameraActive || !BARCODE_NUMBER.test(barcode)) return;
-      if (cameraBusy) {
-        pendingScan ??= [barcode, format];
-        return;
-      }
-      void acceptBarcode(barcode, format);
-    },
-    message => {
-      if (cameraActive && !cameraBusy && !busy) void stop(message);
-    }
-  );
-}
-
-function cameraErrorText(error) {
-  const detail = errorText(error);
-  const reason = (error?.name || "") + " " + detail;
-  if (/NotAllowedError|SecurityError|Permission denied/i.test(reason)) {
-    return "Safari のサイト設定でカメラへのアクセスを許可してください";
-  }
-  if (/NotFoundError|OverconstrainedError/i.test(reason)) {
-    return "利用可能なカメラが見つかりません";
-  }
-  if (/NotReadableError|AbortError/i.test(reason)) {
-    return "カメラを使用中のアプリやタブを閉じて、もう一度お試しください";
-  }
-  return detail;
-}
-
-async function stop(message = "カメラを停止しました") {
-  if (cameraBusy || busy) return;
-
-  cameraBusy = true;
-  cameraButtons();
-  try {
-    await releaseCamera();
-    status(message);
-  } catch (error) {
-    status("カメラ停止エラー：" + errorText(error));
-  } finally {
-    cameraBusy = false;
-    cameraButtons();
-  }
-}
-
-async function start() {
-  if (cameraActive || busy || cameraBusy) return;
-
-  pendingScan = undefined;
-  cameraBusy = true;
-  cameraButtons();
-  try {
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      throw new Error("HTTPS のページを対応ブラウザで開いてください");
-    }
-    status(scanner ? "カメラ起動中..." : "Scandit を準備中...");
-    $("reader").classList.remove("hidden");
-    scanner ??= await loadScanner();
-    if (document.visibilityState === "hidden") return;
-
-    status("カメラ起動中...");
-    cameraActive = true;
-    cameraButtons();
-    await scanner.start();
-    if (document.visibilityState === "hidden") {
-      await releaseCamera();
-      return;
-    }
-
-    $("scanResult").classList.add("hidden");
-    $("form").classList.add("hidden");
-    $("result").classList.add("hidden");
-    $("manual").value = "";
-    status("スキャン中：バーコードを中央の線に合わせてください");
-  } catch (error) {
-    try {
-      await releaseCamera();
-    } catch (cleanupError) {
-      console.warn("Camera cleanup error:", cleanupError);
-    }
-    status("カメラ起動エラー：" + cameraErrorText(error));
-    return;
-  } finally {
-    cameraBusy = false;
-    cameraButtons();
-  }
-
-  if (pendingScan) await acceptBarcode(...pendingScan);
-}
-
-async function acceptBarcode(value, format) {
-  if (busy || cameraBusy) return;
-
-  const barcode = value.trim();
-  if (!BARCODE_NUMBER.test(barcode)) {
-    status("8〜14桁の数字バーコードを入力してください");
-    return;
-  }
-
-  busy = true;
-  cameraButtons();
-  try {
-    await releaseCamera();
-
-    $("scanNumber").textContent = barcode;
-    $("scanFormat").textContent = format;
-    $("scanResult").classList.remove("hidden");
-    status("バーコード番号を表示しました");
-    if (DATABASE_ENABLED) await lookup(barcode);
-  } catch (error) {
-    status("カメラ停止エラー：" + errorText(error));
-  } finally {
-    busy = false;
-    cameraButtons();
-    if (DATABASE_ENABLED) filter();
-  }
-}
-
-window.addEventListener("pagehide", () => {
-  if (cameraActive) void stop();
-});
-
-async function lookup(barcode) {
-  current = barcode;
-  try {
-    $("form").classList.add("hidden");
-    $("result").classList.add("hidden");
-
-    status("照合中：" + current);
-
-    const data = await api("lookup", {
-      barcode: current
-    });
-
-    if (data.found) {
-      const flavor = flavors.find(
-        f => f.id === data.flavorId
-      );
-
-      showResult(
-        "登録済み",
-        current + "\n" +
-        (
-          flavor
-            ? flavor.maker + " / " + flavor.flavor
-            : "ID: " + data.flavorId
-        )
-      );
-
-    } else {
-      $("barcode").textContent = current;
-      $("form").classList.remove("hidden");
-
-      filter();
-
-      status(
-        "未登録：フレーバーを選んで登録してください"
-      );
-    }
-
-  } catch (error) {
-    status("照合エラー：" + errorText(error));
-  }
-}
-
-function showResult(title, text) {
-  $("form").classList.add("hidden");
-  $("result").classList.remove("hidden");
-
-  $("resultTitle").textContent = title;
-  $("resultText").textContent = text;
-
-  status(title);
-}
-
-$("start").onclick = start;
-$("stop").onclick = () => stop();
-
-$("maker").onchange = filter;
-$("search").oninput = filter;
-
-$("manualEntry").onsubmit = event => {
-  event.preventDefault();
-  return acceptBarcode($("manual").value, "未判定（手動入力）");
-};
-
-$("save").onclick = async () => {
-  if (!DATABASE_ENABLED) return;
-  const flavorId = $("flavor").value;
-
-  if (!flavorId || busy || cameraBusy || cameraActive) return;
-
-  busy = true;
-  cameraButtons();
-  $("save").disabled = true;
-
-  try {
-    const data = await api("register", {
-      barcode: current,
-      flavorId
-    });
-
-    showResult(
-      "登録完了",
-      data.barcode + "\n" +
-      data.flavor.maker + " / " +
-      data.flavor.flavor
-    );
-
-  } catch (error) {
-    status("登録エラー：" + errorText(error));
-
-  } finally {
-    busy = false;
-    cameraButtons();
-    filter();
-  }
-};
-
-$("next").onclick = start;
-
-if (DATABASE_ENABLED) void init();
-</script>
+<div class="app">
+  <header class="top">
+    <h1>OakBar フレーバー在庫</h1>
+    <div id="status" class="status">読み込み中…</div>
+  </header>
+
+  <section class="panel" aria-label="バーコード">
+    <div class="line">
+      <label class="btn strong" for="cam">バーコードを撮影</label>
+      <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+      <form id="janForm" class="line" style="flex:1 1 200px" autocomplete="off">
+        <input type="text" id="janInput" inputmode="numeric" placeholder="JANコード" aria-label="JANコード">
+        <button class="btn" type="submit">検索</button>
+      </form>
+    </div>
+    <p id="scanMsg" class="msg" role="status"></p>
+    <table class="tbl" id="hitTbl" hidden><tbody id="hitBody"></tbody></table>
+  </section>
+
+  <section id="register" class="box" hidden>
+    <h2>未登録のバーコード <span class="note" id="rJan"></span></h2>
+    <label>一覧から選んで紐付け<input type="search" id="lkQ" placeholder="名前で絞り込み" autocomplete="off"></label>
+    <table class="tbl"><tbody id="lkList"></tbody></table>
+    <details>
+      <summary>一覧にない商品を新しく登録</summary>
+      <form id="regForm" class="box" style="border:none;padding:10px 0 0" autocomplete="off">
+        <label>ブランド・メーカー<input type="text" id="rBrand"></label>
+        <label>商品名<input type="text" id="rName" required></label>
+        <label>今の在庫数<input type="number" id="rStock" min="0" value="0" inputmode="numeric"></label>
+        <label>種類<select id="rType"><option value="1">ニコチンあり</option><option value="0">ノンニコチン</option><option value="dark">ダークリーフ</option><option value="sup">備品</option></select></label>
+        <div class="line"><button class="btn strong" type="submit">登録</button><button class="btn" type="button" id="rClose">閉じる</button></div>
+      </form>
+    </details>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="list">在庫一覧</button>
+    <button role="tab" aria-selected="false" data-tab="log">履歴</button>
+    <button role="tab" aria-selected="false" data-tab="order">要発注</button>
+    <button role="tab" aria-selected="false" data-tab="import">新規登録</button>
+  </nav>
+
+  <section class="panel" id="p-list">
+    <div class="kinds" role="group" aria-label="種類">
+      <button class="nicf" data-nic="1" aria-pressed="true">ニコチンあり</button>
+      <button class="nicf" data-nic="0" aria-pressed="false">ノンニコチン</button>
+      <button class="nicf" data-nic="dark" aria-pressed="false">ダークリーフ</button>
+      <button class="nicf" data-nic="sup" aria-pressed="false">備品</button>
+      <button class="nicf" data-nic="all" aria-pressed="false">すべて</button>
+    </div>
+    <input type="search" id="q" placeholder="名前で絞り込み" aria-label="絞り込み">
+    <div class="summary" id="summary"></div>
+    <table class="tbl">
+      <thead><tr><th>商品</th><th style="text-align:right">在庫</th><th></th></tr></thead>
+      <tbody id="list"><tr><td colspan="3" class="empty">読み込んでいます。</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="p-log" hidden>
+    <table class="tbl log"><tbody id="logs"><tr><td class="empty">まだ履歴はありません。</td></tr></tbody></table>
+  </section>
+
+  <section class="panel" id="p-order" hidden>
+    <div class="summary" id="orderSummary"></div>
+    <table class="tbl">
+      <thead><tr><th>商品</th><th style="text-align:right">在庫</th><th></th></tr></thead>
+      <tbody id="orderList"></tbody>
+    </table>
+    <p class="note">在庫0は赤、1〜4は黄色で表示しています。</p>
+  </section>
+
+  <section class="panel" id="p-import" hidden>
+    <p class="note">新しい商品を登録します。バーコードを撮影してから、メーカー・商品名・在庫数を入力してください。</p>
+    <div class="line">
+      <label class="btn strong" for="camReg">バーコードを撮影</label>
+      <input type="file" id="camReg" accept="image/*" capture="environment" hidden>
+      <form id="janRegForm" class="line" style="flex:1 1 200px" autocomplete="off">
+        <input type="text" id="janReg" inputmode="numeric" placeholder="読めないときはJANを入力" aria-label="JANコード">
+        <button class="btn" type="submit">次へ</button>
+      </form>
+    </div>
+    <p id="iMsg" class="msg" role="status"></p>
+    <form id="iForm" class="box" hidden autocomplete="off">
+      <h2>JAN <span id="iJan"></span></h2>
+      <label>メーカー<input type="text" id="iBrand"></label>
+      <label>商品名<input type="text" id="iName" required></label>
+      <label>在庫数<input type="number" id="iStock" min="0" value="0" inputmode="numeric"></label>
+      <label>種類<select id="iType"><option value="1">ニコチンあり</option><option value="0">ノンニコチン</option><option value="dark">ダークリーフ</option><option value="sup">備品</option></select></label>
+      <div class="line"><button class="btn strong" type="submit">登録</button><button class="btn" type="button" id="iCancel">やめる</button></div>
+    </form>
+  </section>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<form class="sheet" id="qtySheet" hidden autocomplete="off">
+  <h2 id="qTitle"></h2>
+  <div class="sub" id="qSub"></div>
+  <input type="number" id="qInput" min="1" inputmode="numeric" aria-label="個数">
+  <div class="row2">
+    <button type="button" class="btn" id="qCancel">やめる</button>
+    <button type="submit" class="btn strong" id="qOk">確定</button>
+  </div>
+</form>
+<form class="sheet" id="editSheet" hidden autocomplete="off">
+  <h2 id="eTitle"></h2>
+  <div class="sub" id="eSub"></div>
+  <label class="note">在庫数(直接修正)<input type="number" id="eStock" min="0" inputmode="numeric" style="width:100%"></label>
+  <label class="note">種類<select id="eType" style="width:100%"><option value="1">ニコチンあり</option><option value="0">ノンニコチン</option><option value="dark">ダークリーフ</option><option value="sup">備品</option></select></label>
+  <div class="row2">
+    <button type="button" class="btn" id="eCancel">やめる</button>
+    <button type="submit" class="btn strong">保存</button>
+  </div>
+</form>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
