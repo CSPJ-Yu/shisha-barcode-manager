@@ -1,5 +1,4 @@
-# 移行用データ(JSON)から D1 用の seed.sql を作る: python3 scripts/make-seed.py seed-data.json > seed.sql
-# 在庫データはこのリポジトリ(公開)には入れない
+# 移行用データ(JSON)から D1 用の seed.sql を作る: python3 scripts/make-seed.py data/seed-data.json > seed.sql
 import json, sys, os
 d = json.load(open(sys.argv[1], encoding='utf8'))
 q = lambda s: "'" + str(s).replace("'", "''") + "'"

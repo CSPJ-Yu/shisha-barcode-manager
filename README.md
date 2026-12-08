@@ -6,7 +6,8 @@ Cloudflare Workers で動き、在庫データは Cloudflare D1 に保存しま�
 - `pages/` 画面 (index.html と app.js)。バーコードは写真から ZXing で読み取ります
 - `src/worker.js` API (`/api/items`、`/api/logs`)
 - `migrations/` D1 のテーブル定義
-- `scripts/make-seed.py` 移行用データ(JSON)から D1 に入れる SQL を作るスクリプト
+- `data/seed-data.json` claude.ai 版から移した在庫と履歴 (2026-12-08 時点)
+- `scripts/make-seed.py` 上のデータから D1 に入れる SQL を作るスクリプト
 
 ログインやパスワードはありません。URL を知っている人は誰でも在庫を見て変更できます。
 
@@ -17,7 +18,6 @@ npm install
 npx wrangler login                      # ブラウザで Cloudflare にログイン
 npx wrangler d1 create shisha-stock     # 表示された database_id を wrangler.jsonc に書く
 npm run db:migrate                      # テーブルを作る
-# 移行用の seed-data.json をこのフォルダに置いてから
 npm run db:seed                         # 今の在庫と履歴を入れる (既存のデータは消えます)
 npm run deploy                          # 公開。sfdb.cs-pj.com も自動で接続されます
 ```
