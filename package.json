@@ -1,0 +1,13 @@
+{
+  "name": "shisha-barcode-manager",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply shisha-stock --remote",
+    "db:seed": "python3 scripts/make-seed.py data/seed-data.json > seed.sql && wrangler d1 execute shisha-stock --remote --file seed.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  }
+}

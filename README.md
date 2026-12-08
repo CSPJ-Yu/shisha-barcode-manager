@@ -1,31 +1,50 @@
-# バーコード読み取りの動作確認
+# OakBar フレーバー在庫
 
-カメラ読み取りには **Scandit Web SDK 8.7.2** と Barcode Capture を利用できる Web 用ライセンスキーが必要です。
+シーシャフレーバーと備品の在庫を、iPhone のブラウザで管理するアプリです。
+Cloudflare Workers で動き、在庫データは Cloudflare D1 に保存します。公開先は `https://sfdb.cs-pj.com` です。
 
-1. [Scandit のアカウント](https://ssl.scandit.com/dashboard)で Web SDK のキーを取得します。ドメイン制限付きのキーでは、試す Worker のホスト名を許可してください。
-2. Cloudflare Workers の Settings → Variables and Secrets で `SCANDIT_LICENSE_KEY` にそのキーを設定します。ローカルの Wrangler では `.dev.vars` で同じ変数を設定できます。Web SDK がブラウザで使用するキーのため、カメラ起動時に同一オリジンの `GET /api/scandit-license` からブラウザへ渡します。
+- `pages/` 画面 (index.html と app.js)。バーコードは写真から ZXing で読み取ります
+- `src/worker.js` API (`/api/items`、`/api/logs`)
+- `migrations/` D1 のテーブル定義
+- `data/seed-data.json` claude.ai 版から移した在庫と履歴 (2026-12-08 時点)
+- `scripts/make-seed.py` 上のデータから D1 に入れる SQL を作るスクリプト
 
-## iPhone での確認
+ログインやパスワードはありません。URL を知っている人は誰でも在庫を見て変更できます。
 
-1. iPhone Safari で画面の HTTPS URL を開き、「カメラを起動」を押してカメラへのアクセスを許可します。
-2. EAN-13、EAN-8、UPC-A、UPC-E を横向きにし、左右の白い余白も含めて画面中央の線に合わせます。読み取り後にカメラが停止し、番号と規格が表示されます。
-3. 「再読み取り」を押して、別のバーコードを読み取ります。「手動入力」では 8〜14 桁の番号を表示でき、規格は「未判定（手動入力）」と表示されます。
+## 最初のセットアップ (Mac)
 
-SDK と WebAssembly は jsDelivr から読み込みます。読み取りの確認には GAS や Google Sheets の設定は不要です。ライセンス未設定でも手動入力を利用できます。
+```sh
+npm install
+npx wrangler login                      # ブラウザで Cloudflare にログイン
+npx wrangler d1 create shisha-stock     # 表示された database_id を wrangler.jsonc に書く
+npm run db:migrate                      # テーブルを作る
+npm run db:seed                         # 今の在庫と履歴を入れる (既存のデータは消えます)
+npm run deploy                          # 公開。sfdb.cs-pj.com も自動で接続されます
+```
 
-## DB 連携を再開する場合
+`sfdb.cs-pj.com` を接続するには、`cs-pj.com` が同じ Cloudflare アカウントで管理されている必要があります。
 
-次の設定を行い、`pages/index.html` の `DATABASE_ENABLED` を `true`、`wrangler.jsonc` の同名の変数を文字列の `"true"` に切り替えます。
+## 更新するとき
 
-1. 既存の Google Sheets の ID を `Code.gs` の `SPREADSHEET_ID` に設定します。フレーバーDBとバーコードDBは既存のシートを使用します。
-2. GAS のプロジェクト設定でスクリプト プロパティ `API_SHARED_SECRET` に長いランダム文字列を設定します。
-3. GAS をウェブアプリとして公開する際は、実行ユーザーを自分、アクセス権を「全員」に設定し、`/exec` で終わる URL を控えます。GAS は POST API として使います。
-4. Cloudflare Workers にリポジトリルートの `wrangler.jsonc` を使用し、`GAS_URL` と `API_SHARED_SECRET` を Secrets に設定します。後者は GAS の値と揃えます。移行中の既存設定では `GAS_SHARED_SECRET` も利用でき、両方ある場合は `API_SHARED_SECRET` が優先されます。
-5. Cloudflare Access で Worker の公開ホスト全体を本人のメールアドレスだけに許可します。カスタムドメインを使う場合は、保護されていない `workers.dev` やプレビュー URL を無効化します。Worker 側の API にアクセスできる利用者は DB を閲覧・変更できます。
-6. iPhone Safari で保護された Worker の HTTPS URL を開き、カメラを起動して権限を許可します。読み取りと手動検索を確認します。
+```sh
+npm run deploy
+```
+
+## ローカルで試す
+
+```sh
+npx wrangler d1 migrations apply shisha-stock --local
+npm run dev
+```
 
 ## API
 
-`POST /api/barcodes` に JSON を送ります。`action` は `list`、`lookup`、`register`、`systemCheck` のいずれかです。`lookup` と `register` では `barcode` を文字列で指定し、`register` では `flavorId` も指定します。
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| GET | `/api/items` | 在庫一覧 |
+| GET | `/api/logs?limit=50` | 入出庫の履歴 (新しい順) |
+| POST | `/api/items` | 新規登録 `{jan, brand, name, stock, type}` |
+| POST | `/api/items/:id/move` | 使用・入荷 `{kind: "in" \| "out", qty}` |
+| POST | `/api/items/:id/edit` | 在庫数の修正・種類変更・JAN 紐付け `{stock?, type?, jan?}` |
 
-成功時は `{"ok":true,"data":...}`、失敗時は `{"ok":false,"error":"..."}` です。GAS のレスポンスは ContentService のリダイレクト先から Workers が取得します。画面のリクエストに共有シークレットは不要です。
+`type` は `1` (ニコチンあり)、`0` (ノンニコチン)、`dark` (ダークリーフ)、`sup` (備品) のどれかです。
